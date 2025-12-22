@@ -6,7 +6,7 @@ import * as path from "path";
  * Deployment script for SpinTheWheel contract
  * 
  * Before running:
- * 1. Create a Chainlink VRF v2 subscription at https://vrf.chain.link/
+ * 1. Create a Chainlink VRF v2.5 subscription at https://vrf.chain.link/
  * 2. Fund the subscription with LINK tokens
  * 3. Set environment variables in .env file
  * 4. Run: npx hardhat run scripts/deploy.ts --network sepolia

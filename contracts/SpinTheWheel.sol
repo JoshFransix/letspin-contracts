@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
-import "@chainlink/contracts/src/v0.8/vrf/VRFConsumerBaseV2.sol";
-import "@chainlink/contracts/src/v0.8/interfaces/VRFCoordinatorV2Interface.sol";
-import "@openzeppelin/contracts/access/Ownable.sol";
+import "@chainlink/contracts/src/v0.8/vrf/dev/VRFConsumerBaseV2Plus.sol";
+import "@chainlink/contracts/src/v0.8/vrf/dev/libraries/VRFV2PlusClient.sol";
+import "@openzeppelin/contracts/access/Ownable.sol"
 import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import "@openzeppelin/contracts/utils/Pausable.sol";
 
 /**
  * @title SpinTheWheel
- * @notice Production-ready multiplayer gambling game with Chainlink VRF v2 for provably fair randomness
+ * @notice Production-ready multiplayer gambling game with Chainlink VRF v2.5 for provably fair randomness
  * @dev Implements room-based gameplay with automatic winner selection and fee distribution
  *
  * Game Flow:
@@ -25,16 +25,13 @@ import "@openzeppelin/contracts/utils/Pausable.sol";
  * - Pausable in case of emergency
  * - Duplicate join prevention
  */
-contract SpinTheWheel is VRFConsumerBaseV2, Ownable, ReentrancyGuard, Pausable {
+contract SpinTheWheel is VRFConsumerBaseV2Plus, Ownable, ReentrancyGuard, Pausable {
     // ============================================
     // State Variables
     // ============================================
 
-    /// @notice Chainlink VRF Coordinator interface
-    VRFCoordinatorV2Interface private immutable i_vrfCoordinator;
-
     /// @notice VRF subscription ID
-    uint64 private immutable i_subscriptionId;
+    uint256 private immutable i_subscriptionId;
 
     /// @notice VRF key hash (gas lane)
     bytes32 private immutable i_keyHash;
@@ -219,10 +216,9 @@ contract SpinTheWheel is VRFConsumerBaseV2, Ownable, ReentrancyGuard, Pausable {
      */
     constructor(
         address vrfCoordinator,
-        uint64 subscriptionId,
+        uint256 subscriptionId,
         bytes32 keyHash
-    ) VRFConsumerBaseV2(vrfCoordinator) Ownable(msg.sender) {
-        i_vrfCoordinator = VRFCoordinatorV2Interface(vrfCoordinator);
+    ) VRFConsumerBaseV2Plus(vrfCoordinator) Ownable(msg.sender) {
         i_subscriptionId = subscriptionId;
         i_keyHash = keyHash;
 
@@ -558,13 +554,16 @@ contract SpinTheWheel is VRFConsumerBaseV2, Ownable, ReentrancyGuard, Pausable {
 
         emit GameStarted(roomId, room.roomSize, totalPot, block.timestamp);
 
-        // Request randomness from Chainlink VRF
-        uint256 requestId = i_vrfCoordinator.requestRandomWords(
-            i_keyHash,
-            i_subscriptionId,
-            REQUEST_CONFIRMATIONS,
-            CALLBACK_GAS_LIMIT,
-            NUM_WORDS
+        // Request randomness from Chainlink VRF v2.5
+        uint256 requestId = s_vrfCoordinator.requestRandomWords(
+            VRFV2PlusClient.RandomWordsRequest({
+                keyHash: i_keyHash,
+                subId: i_subscriptionId,
+                requestConfirmations: REQUEST_CONFIRMATIONS,
+                callbackGasLimit: CALLBACK_GAS_LIMIT,
+                numWords: NUM_WORDS,
+                extraArgs: VRFV2PlusClient._argsToBytes(VRFV2PlusClient.ExtraArgsV1({nativePayment: false}))
+            })
         );
 
         room.vrfRequestId = requestId;
