@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
-import "@chainlink/contracts/src/v0.8/vrf/dev/VRFConsumerBaseV2Plus.sol";
-import "@chainlink/contracts/src/v0.8/vrf/dev/libraries/VRFV2PlusClient.sol";
-import "@openzeppelin/contracts/access/Ownable.sol"
+import "@chainlink/contracts/src/v0.8/dev/vrf/VRFConsumerBaseV2Plus.sol";
+import "@chainlink/contracts/src/v0.8/dev/vrf/libraries/VRFV2PlusClient.sol";
 import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import "@openzeppelin/contracts/utils/Pausable.sol";
 
@@ -25,7 +24,7 @@ import "@openzeppelin/contracts/utils/Pausable.sol";
  * - Pausable in case of emergency
  * - Duplicate join prevention
  */
-contract SpinTheWheel is VRFConsumerBaseV2Plus, Ownable, ReentrancyGuard, Pausable {
+contract SpinTheWheel is VRFConsumerBaseV2Plus, ReentrancyGuard, Pausable {
     // ============================================
     // State Variables
     // ============================================
@@ -218,7 +217,7 @@ contract SpinTheWheel is VRFConsumerBaseV2Plus, Ownable, ReentrancyGuard, Pausab
         address vrfCoordinator,
         uint256 subscriptionId,
         bytes32 keyHash
-    ) VRFConsumerBaseV2Plus(vrfCoordinator) Ownable(msg.sender) {
+    ) VRFConsumerBaseV2Plus(vrfCoordinator) {
         i_subscriptionId = subscriptionId;
         i_keyHash = keyHash;
 
@@ -562,7 +561,9 @@ contract SpinTheWheel is VRFConsumerBaseV2Plus, Ownable, ReentrancyGuard, Pausab
                 requestConfirmations: REQUEST_CONFIRMATIONS,
                 callbackGasLimit: CALLBACK_GAS_LIMIT,
                 numWords: NUM_WORDS,
-                extraArgs: VRFV2PlusClient._argsToBytes(VRFV2PlusClient.ExtraArgsV1({nativePayment: false}))
+                extraArgs: VRFV2PlusClient._argsToBytes(
+                    VRFV2PlusClient.ExtraArgsV1({nativePayment: false})
+                )
             })
         );
 
@@ -653,9 +654,9 @@ contract SpinTheWheel is VRFConsumerBaseV2Plus, Ownable, ReentrancyGuard, Pausab
     function getVRFConfig()
         external
         view
-        returns (address coordinator, uint64 subscriptionId, bytes32 keyHash)
+        returns (address coordinator, uint256 subscriptionId, bytes32 keyHash)
     {
-        return (address(i_vrfCoordinator), i_subscriptionId, i_keyHash);
+        return (address(s_vrfCoordinator), i_subscriptionId, i_keyHash);
     }
 
     /**
