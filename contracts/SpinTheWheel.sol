@@ -8,71 +8,36 @@ import "@openzeppelin/contracts/utils/Pausable.sol";
 
 /**
  * @title SpinTheWheel
- * @notice Production-ready multiplayer gambling game with Chainlink VRF v2.5 for provably fair randomness
- * @dev Implements room-based gameplay with automatic winner selection and fee distribution
- *
- * Game Flow:
- * 1. Players place bets in rooms of fixed size (2, 3, 5, or 10 players)
- * 2. When room fills, game auto-starts and requests VRF randomness
- * 3. VRF callback triggers winner selection
- * 4. Winner receives 90% of pot, 10% goes to house fee
- *
- * Security Features:
- * - Reentrancy protection on all fund transfers
- * - Checks-effects-interactions pattern
- * - Input validation on all user inputs
- * - Pausable in case of emergency
- * - Duplicate join prevention
  */
 contract SpinTheWheel is VRFConsumerBaseV2Plus, ReentrancyGuard, Pausable {
-    // ============================================
-    // State Variables
-    // ============================================
-
-    /// @notice VRF subscription ID
     uint256 private immutable i_subscriptionId;
 
-    /// @notice VRF key hash (gas lane)
     bytes32 private immutable i_keyHash;
 
-    /// @notice VRF callback gas limit
     uint32 private constant CALLBACK_GAS_LIMIT = 500000;
 
-    /// @notice VRF request confirmations
     uint16 private constant REQUEST_CONFIRMATIONS = 3;
 
-    /// @notice VRF num words to request
     uint32 private constant NUM_WORDS = 1;
 
-    /// @notice House fee percentage (10% = 1000 basis points)
+    /// @notice House fee percentage
     uint256 public constant FEE_PERCENTAGE = 10;
     uint256 private constant FEE_DENOMINATOR = 100;
 
     /// @notice Accumulated house fees
     uint256 public accumulatedFees;
 
-    /// @notice Room counter for unique room IDs
     uint256 private roomIdCounter;
 
     /// @notice Maximum character ID (0-9)
     uint8 public constant MAX_CHARACTER_ID = 9;
 
-    // ============================================
-    // Enums
-    // ============================================
-
-    /// @notice Room lifecycle status
     enum RoomStatus {
         TO_FULLFILL, // 0 - Accepting players
         RUNNING, // 1 - Full, waiting for VRF
         DONE // 2 - Game completed
     }
 
-    // ============================================
-    // Structs
-    // ============================================
-
-    /// @notice Player information in a room
     struct Player {
         address wallet;
         uint8 character;
@@ -80,7 +45,6 @@ contract SpinTheWheel is VRFConsumerBaseV2Plus, ReentrancyGuard, Pausable {
         uint256 joinedAt;
     }
 
-    /// @notice Room information
     struct Room {
         uint256 roomId;
         uint8 roomSize;
@@ -96,37 +60,22 @@ contract SpinTheWheel is VRFConsumerBaseV2Plus, ReentrancyGuard, Pausable {
         uint256 completedAt;
     }
 
-    /// @notice Configuration for room sizes and bets
     struct RoomConfig {
         uint8 roomSize;
         uint256 betAmount;
         bool isActive;
     }
 
-    // ============================================
-    // Storage Mappings
-    // ============================================
-
-    /// @notice All rooms by ID
     mapping(uint256 => Room) private rooms;
 
-    /// @notice Active rooms by size and bet amount for reuse
     mapping(uint8 => mapping(uint256 => uint256)) private activeRoomsByConfig;
 
-    /// @notice VRF request ID to room ID mapping
     mapping(uint256 => uint256) private vrfRequestToRoom;
 
-    /// @notice Player nicknames (global, per address)
     mapping(address => string) private playerNicknames;
 
-    /// @notice Room configuration options
     RoomConfig[] private roomConfigs;
 
-    // ============================================
-    // Events
-    // ============================================
-
-    /// @notice Emitted when a new room is created
     event RoomCreated(
         uint256 indexed roomId,
         uint8 roomSize,
@@ -134,7 +83,6 @@ contract SpinTheWheel is VRFConsumerBaseV2Plus, ReentrancyGuard, Pausable {
         uint256 timestamp
     );
 
-    /// @notice Emitted when a player joins a room
     event PlayerJoined(
         uint256 indexed roomId,
         address indexed player,
@@ -144,7 +92,6 @@ contract SpinTheWheel is VRFConsumerBaseV2Plus, ReentrancyGuard, Pausable {
         uint256 timestamp
     );
 
-    /// @notice Emitted when game starts (room full)
     event GameStarted(
         uint256 indexed roomId,
         uint8 totalPlayers,
@@ -152,14 +99,12 @@ contract SpinTheWheel is VRFConsumerBaseV2Plus, ReentrancyGuard, Pausable {
         uint256 timestamp
     );
 
-    /// @notice Emitted when randomness is requested from VRF
     event RandomnessRequested(
         uint256 indexed roomId,
         uint256 indexed requestId,
         uint256 timestamp
     );
 
-    /// @notice Emitted when game completes and winner is selected
     event GameCompleted(
         uint256 indexed roomId,
         address indexed winner,
@@ -168,26 +113,19 @@ contract SpinTheWheel is VRFConsumerBaseV2Plus, ReentrancyGuard, Pausable {
         uint256 timestamp
     );
 
-    /// @notice Emitted when house fees are collected
     event FeeCollected(
         uint256 amount,
         address indexed collector,
         uint256 timestamp
     );
 
-    /// @notice Emitted when nickname is set
     event NicknameSet(
         address indexed player,
         string nickname,
         uint256 timestamp
     );
 
-    /// @notice Emitted when room config is added
     event RoomConfigAdded(uint8 roomSize, uint256 betAmount, uint256 timestamp);
-
-    // ============================================
-    // Errors
-    // ============================================
 
     error InvalidRoomSize();
     error InvalidBetAmount();
@@ -203,16 +141,6 @@ contract SpinTheWheel is VRFConsumerBaseV2Plus, ReentrancyGuard, Pausable {
     error NicknameNotSet();
     error InvalidRoomConfig();
 
-    // ============================================
-    // Constructor
-    // ============================================
-
-    /**
-     * @notice Initialize the SpinTheWheel contract
-     * @param vrfCoordinator Chainlink VRF Coordinator address
-     * @param subscriptionId VRF subscription ID
-     * @param keyHash VRF key hash (gas lane)
-     */
     constructor(
         address vrfCoordinator,
         uint256 subscriptionId,
@@ -221,54 +149,32 @@ contract SpinTheWheel is VRFConsumerBaseV2Plus, ReentrancyGuard, Pausable {
         i_subscriptionId = subscriptionId;
         i_keyHash = keyHash;
 
-        // Initialize default room configurations
-        // 2-player room: 0.01 ETH
         roomConfigs.push(RoomConfig(2, 0.01 ether, true));
-        // 3-player room: 0.01 ETH
         roomConfigs.push(RoomConfig(3, 0.01 ether, true));
-        // 5-player room: 0.005 ETH
         roomConfigs.push(RoomConfig(5, 0.005 ether, true));
-        // 10-player room: 0.002 ETH
         roomConfigs.push(RoomConfig(10, 0.002 ether, true));
     }
 
-    // ============================================
-    // External Functions
-    // ============================================
-
-    /**
-     * @notice Place a bet and join a room
-     * @param roomSize Desired room size (2, 3, 5, or 10)
-     * @param character Character ID (0-9)
-     * @dev Creates new room if no active room exists for this config
-     * @dev Auto-starts game when room fills
-     */
     function placeBet(
         uint8 roomSize,
         uint8 character
     ) external payable nonReentrant whenNotPaused {
-        // Validate inputs
         if (character > MAX_CHARACTER_ID) revert InvalidCharacterId();
 
-        // Find matching room config
         (bool configExists, uint256 betAmount) = _getRoomConfig(roomSize);
         if (!configExists) revert InvalidRoomSize();
         if (msg.value != betAmount) revert InsufficientBet();
 
-        // Find or create room
         uint256 roomId = _findOrCreateRoom(roomSize, betAmount);
         Room storage room = rooms[roomId];
 
-        // Check if player already joined
         if (room.hasJoined[msg.sender]) revert AlreadyJoined();
         if (room.currentPlayers >= room.roomSize) revert RoomFull();
 
-        // Get player nickname (use default if not set)
         string memory nickname = bytes(playerNicknames[msg.sender]).length > 0
             ? playerNicknames[msg.sender]
             : "Anonymous";
 
-        // Add player to room
         room.players.push(msg.sender);
         room.playerData[msg.sender] = Player({
             wallet: msg.sender,
@@ -288,7 +194,6 @@ contract SpinTheWheel is VRFConsumerBaseV2Plus, ReentrancyGuard, Pausable {
             block.timestamp
         );
 
-        // Check if room is full and start game
         if (room.currentPlayers == room.roomSize) {
             _startGame(roomId);
         }
@@ -446,14 +351,6 @@ contract SpinTheWheel is VRFConsumerBaseV2Plus, ReentrancyGuard, Pausable {
         return roomIdCounter;
     }
 
-    // ============================================
-    // Owner Functions
-    // ============================================
-
-    /**
-     * @notice Withdraw accumulated house fees
-     * @dev Only callable by owner
-     */
     function withdrawFees() external onlyOwner nonReentrant {
         uint256 amount = accumulatedFees;
         if (amount == 0) revert NoFeesToWithdraw();
@@ -494,21 +391,10 @@ contract SpinTheWheel is VRFConsumerBaseV2Plus, ReentrancyGuard, Pausable {
         _unpause();
     }
 
-    // ============================================
-    // Internal Functions
-    // ============================================
-
-    /**
-     * @notice Find active room or create new one
-     * @param roomSize Desired room size
-     * @param betAmount Bet amount for the room
-     * @return roomId The room ID to join
-     */
     function _findOrCreateRoom(
         uint8 roomSize,
         uint256 betAmount
     ) private returns (uint256 roomId) {
-        // Check if there's an active room with this config
         uint256 existingRoomId = activeRoomsByConfig[roomSize][betAmount];
 
         if (existingRoomId != 0) {
@@ -521,7 +407,6 @@ contract SpinTheWheel is VRFConsumerBaseV2Plus, ReentrancyGuard, Pausable {
             }
         }
 
-        // Create new room
         roomIdCounter++;
         roomId = roomIdCounter;
 
@@ -533,7 +418,6 @@ contract SpinTheWheel is VRFConsumerBaseV2Plus, ReentrancyGuard, Pausable {
         newRoom.currentPlayers = 0;
         newRoom.createdAt = block.timestamp;
 
-        // Mark as active for this config
         activeRoomsByConfig[roomSize][betAmount] = roomId;
 
         emit RoomCreated(roomId, roomSize, betAmount, block.timestamp);
@@ -553,7 +437,6 @@ contract SpinTheWheel is VRFConsumerBaseV2Plus, ReentrancyGuard, Pausable {
 
         emit GameStarted(roomId, room.roomSize, totalPot, block.timestamp);
 
-        // Request randomness from Chainlink VRF v2.5
         uint256 requestId = s_vrfCoordinator.requestRandomWords(
             VRFV2PlusClient.RandomWordsRequest({
                 keyHash: i_keyHash,
@@ -587,29 +470,23 @@ contract SpinTheWheel is VRFConsumerBaseV2Plus, ReentrancyGuard, Pausable {
 
         if (room.status != RoomStatus.RUNNING) revert RoomNotRunning();
 
-        // Select winner using random number
         uint256 winnerIndex = randomWords[0] % room.roomSize;
         address winner = room.players[winnerIndex];
 
-        // Calculate payouts
         uint256 totalPot = room.betAmount * room.roomSize;
         uint256 feeAmount = (totalPot * FEE_PERCENTAGE) / FEE_DENOMINATOR;
         uint256 payout = totalPot - feeAmount;
 
-        // Update room state
         room.winner = winner;
         room.status = RoomStatus.DONE;
         room.completedAt = block.timestamp;
 
-        // Update fee accumulation
         accumulatedFees += feeAmount;
 
-        // Remove from active rooms
         activeRoomsByConfig[room.roomSize][room.betAmount] = 0;
 
         emit GameCompleted(roomId, winner, payout, feeAmount, block.timestamp);
 
-        // Transfer winnings to winner
         (bool success, ) = payable(winner).call{value: payout}("");
         require(success, "Winner payout failed");
     }
@@ -633,14 +510,6 @@ contract SpinTheWheel is VRFConsumerBaseV2Plus, ReentrancyGuard, Pausable {
         return (false, 0);
     }
 
-    // ============================================
-    // View Functions for Advanced Queries
-    // ============================================
-
-    /**
-     * @notice Get all room configurations
-     * @return Array of all room configs
-     */
     function getAllRoomConfigs() external view returns (RoomConfig[] memory) {
         return roomConfigs;
     }

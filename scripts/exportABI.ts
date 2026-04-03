@@ -23,12 +23,12 @@ interface SimplifiedABIItem {
 }
 
 async function exportABI() {
-  console.log('📤 Exporting ABI to frontend...\n');
+  console.log('Exporting ABI to frontend...\n');
 
   const artifactPath = path.join(__dirname, '..', 'artifacts', 'contracts', 'SpinTheWheel.sol', 'SpinTheWheel.json');
   
   if (!fs.existsSync(artifactPath)) {
-    console.error('❌ Contract not compiled. Run: npx hardhat compile');
+    console.error('Contract not compiled. Run: npx hardhat compile');
     process.exit(1);
   }
 
@@ -38,20 +38,20 @@ async function exportABI() {
   const frontendConstantsDir = path.join(__dirname, '..', '..', 'wheel-spin-frontend', 'src', 'constants');
   
   if (!fs.existsSync(frontendConstantsDir)) {
-    console.warn('⚠️  Frontend constants directory not found. Creating in current directory...');
+    console.warn('Frontend constants directory not found. Creating in current directory...');
     fs.mkdirSync(path.join(__dirname, '..', 'abi'), { recursive: true });
     
     fs.writeFileSync(
       path.join(__dirname, '..', 'abi', 'SpinTheWheelABI.json'),
       JSON.stringify(artifact.abi, null, 2)
     );
-    console.log('✅ ABI exported to: abi/SpinTheWheelABI.json');
+    console.log('ABI exported to: abi/SpinTheWheelABI.json');
   } else {
     fs.writeFileSync(
       path.join(frontendConstantsDir, 'SpinTheWheelABI.json'),
       JSON.stringify(artifact.abi, null, 2)
     );
-    console.log('✅ ABI exported to: wheel-spin-frontend/src/constants/SpinTheWheelABI.json');
+    console.log('ABI exported to: wheel-spin-frontend/src/constants/SpinTheWheelABI.json');
   }
 
   // Also export simplified version for quick reference
@@ -74,7 +74,7 @@ async function exportABI() {
       };
     });
 
-  console.log('\n📋 Contract Interface Summary:\n');
+  console.log('\nContract interface summary:\n');
   console.log('Functions:');
   simplifiedABI.filter(i => i.type === 'function').forEach(fn => {
     console.log(`  ${fn.name}(${fn.inputs.join(', ')}) ${fn.stateMutability === 'view' ? 'view' : ''}`);
@@ -85,7 +85,7 @@ async function exportABI() {
     console.log(`  ${evt.name}(${evt.inputs.join(', ')})`);
   });
 
-  console.log('\n✨ Done!\n');
+  console.log('\nDone.\n');
 }
 
 exportABI()

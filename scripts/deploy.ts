@@ -30,7 +30,7 @@ interface DeploymentInfo {
 }
 
 async function main() {
-  console.log("🎡 Deploying SpinTheWheel Contract...\n");
+  console.log("Deploying SpinTheWheel contract...\n");
 
   // Get network
   const network = await ethers.provider.getNetwork();
@@ -73,7 +73,7 @@ async function main() {
   console.log(`Account balance: ${ethers.formatEther(balance)} ETH\n`);
 
   // Deploy contract
-  console.log("📝 Deploying SpinTheWheel contract...");
+  console.log("Deploying SpinTheWheel...");
   
   const SpinTheWheel = await ethers.getContractFactory("SpinTheWheel");
   const spinTheWheel = await SpinTheWheel.deploy(
@@ -85,10 +85,10 @@ async function main() {
   await spinTheWheel.waitForDeployment();
   const contractAddress = await spinTheWheel.getAddress();
 
-  console.log(`✅ SpinTheWheel deployed to: ${contractAddress}\n`);
+  console.log(`SpinTheWheel deployed to: ${contractAddress}\n`);
 
   // Display contract info
-  console.log("📊 Contract Information:");
+  console.log("Contract info:");
   console.log(`  Network: ${networkName}`);
   console.log(`  Address: ${contractAddress}`);
   console.log(`  Deployer: ${deployer.address}`);
@@ -96,13 +96,13 @@ async function main() {
   
   // Get room configurations
   const [sizes, amounts] = await spinTheWheel.getBetOptions();
-  console.log("\n🎮 Room Configurations:");
+  console.log("\nRoom configurations:");
   for (let i = 0; i < sizes.length; i++) {
     console.log(`  ${sizes[i]}-player room: ${ethers.formatEther(amounts[i])} ETH`);
   }
 
   // Important next steps
-  console.log("\n⚠️  IMPORTANT NEXT STEPS:");
+  console.log("\nNext steps:");
   console.log("1. Add this contract as a consumer to your VRF subscription:");
   console.log(`   https://vrf.chain.link/sepolia/${config.subscriptionId}`);
   console.log(`   Consumer Address: ${contractAddress}`);
@@ -124,19 +124,17 @@ async function main() {
     blockNumber: await ethers.provider.getBlockNumber(),
   };
   
-  // Create deployments directory if it doesn't exist
   const deploymentsDir = path.join(__dirname, "..", "deployments");
   if (!fs.existsSync(deploymentsDir)) {
     fs.mkdirSync(deploymentsDir);
   }
 
-  // Save deployment info
   fs.writeFileSync(
     path.join(deploymentsDir, `${networkName}.json`),
     JSON.stringify(deploymentInfo, null, 2)
   );
 
-  console.log(`\n💾 Deployment info saved to: deployments/${networkName}.json`);
+  console.log(`\nDeployment info saved to: deployments/${networkName}.json`);
 
   // Export ABI to frontend
   const artifactPath = path.join(__dirname, "..", "artifacts", "contracts", "SpinTheWheel.sol", "SpinTheWheel.json");
@@ -149,11 +147,11 @@ async function main() {
         path.join(frontendConstantsDir, "SpinTheWheelABI.json"),
         JSON.stringify(artifact.abi, null, 2)
       );
-      console.log(`✅ ABI exported to: wheel-spin-frontend/src/constants/SpinTheWheelABI.json`);
+      console.log(`ABI exported to: wheel-spin-frontend/src/constants/SpinTheWheelABI.json`);
     }
   }
 
-  console.log("\n🎉 Deployment complete!\n");
+  console.log("\nDone.\n");
 }
 
 main()
