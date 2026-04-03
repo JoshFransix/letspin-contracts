@@ -1,8 +1,8 @@
 # SpinTheWheel Smart Contract
 
-Production-ready Solidity smart contract for a multiplayer gambling game with Chainlink VRF v2 for provably fair randomness.
+Solidity smart contract for a multiplayer gambling game with Chainlink VRF v2 for randomness.
 
-## 🎮 Game Overview
+## Overview
 
 SpinTheWheel is a multiplayer, room-based gambling game where:
 - Players join rooms of fixed sizes (2, 3, 5, or 10 players)
@@ -11,7 +11,7 @@ SpinTheWheel is a multiplayer, room-based gambling game where:
 - Chainlink VRF v2 provides provably fair randomness
 - Winner receives 90% of the pot, 10% goes to house fees
 
-## 🏗️ Architecture
+## Architecture
 
 ### Contract Structure
 
@@ -32,28 +32,28 @@ Accepting        VRF Request   Winner
 Players          Pending       Selected
 ```
 
-## 📋 Features
+## Features
 
 ### Core Functionality
-- ✅ Room-based multiplayer gameplay
-- ✅ Multiple room sizes (2, 3, 5, 10 players)
-- ✅ Configurable bet amounts per room size
-- ✅ Character selection (0-9)
-- ✅ Player nicknames (global per address)
-- ✅ Automatic game start when room fills
-- ✅ Chainlink VRF v2 for fair randomness
-- ✅ 10% house fee
-- ✅ Owner fee withdrawal
+- Room-based multiplayer gameplay
+- Multiple room sizes (2, 3, 5, 10 players)
+- Configurable bet amounts per room size
+- Character selection (0-9)
+- Player nicknames (global per address)
+- Automatic game start when room fills
+- Chainlink VRF v2 for randomness
+- 10% house fee
+- Owner fee withdrawal
 
-### Security Features
-- ✅ Reentrancy protection on all fund transfers
-- ✅ Checks-effects-interactions pattern
-- ✅ Input validation on all user inputs
-- ✅ Pausable in emergencies
-- ✅ Duplicate join prevention
-- ✅ VRF failure handling
+### Security
+- Reentrancy protection on all fund transfers
+- Checks-effects-interactions pattern
+- Input validation on all user inputs
+- Pausable in emergencies
+- Duplicate join prevention
+- VRF failure handling
 
-## 🔧 Installation
+## Installation
 
 ```bash
 cd wheel-spin-contracts
@@ -71,7 +71,7 @@ cp .env.example .env
 # - ETHERSCAN_API_KEY: For contract verification
 ```
 
-## 🚀 Deployment
+## Deployment
 
 ### 1. Create Chainlink VRF v2 Subscription
 
@@ -109,7 +109,7 @@ After deployment:
 npx hardhat verify --network sepolia <CONTRACT_ADDRESS> "<VRF_COORDINATOR>" "<SUBSCRIPTION_ID>" "<KEY_HASH>"
 ```
 
-## 📡 Contract API
+## Contract API
 
 ### Public Functions
 
@@ -281,7 +281,7 @@ Emergency pause/unpause contract (owner only).
 
 ---
 
-## 📊 Events Reference
+## Events
 
 ### `RoomCreated`
 ```solidity
@@ -293,7 +293,6 @@ event RoomCreated(
 );
 ```
 **When:** A new room is created
-**Use:** Backend indexing, UI updates
 
 ---
 
@@ -309,7 +308,6 @@ event PlayerJoined(
 );
 ```
 **When:** A player joins a room
-**Use:** Real-time player list updates, UI animations
 
 ---
 
@@ -323,7 +321,6 @@ event GameStarted(
 );
 ```
 **When:** Room fills and game starts
-**Use:** Trigger spin animation, lock room
 
 ---
 
@@ -336,7 +333,6 @@ event RandomnessRequested(
 );
 ```
 **When:** VRF randomness is requested
-**Use:** Show "spinning" state
 
 ---
 
@@ -351,7 +347,6 @@ event GameCompleted(
 );
 ```
 **When:** Winner is selected and paid
-**Use:** Show winner, update balances, confetti animation
 
 ---
 
@@ -364,7 +359,6 @@ event FeeCollected(
 );
 ```
 **When:** Owner withdraws fees
-**Use:** Administrative tracking
 
 ---
 
@@ -377,11 +371,10 @@ event NicknameSet(
 );
 ```
 **When:** Player sets/updates nickname
-**Use:** Profile updates
 
 ---
 
-## 🎯 Default Room Configurations
+## Room Configurations
 
 | Room Size | Bet Amount | Total Pot (90% to winner) |
 |-----------|------------|---------------------------|
@@ -392,7 +385,7 @@ event NicknameSet(
 
 **Note:** Owner can add more configurations via `addRoomConfig()`.
 
-## 🔐 Security Considerations
+## Security Considerations
 
 ### Implemented Protections
 1. **Reentrancy Guard**: All fund transfers use `nonReentrant` modifier
@@ -407,7 +400,7 @@ event NicknameSet(
 2. **Gas Costs**: Higher gas costs due to VRF callback
 3. **LINK Dependency**: Requires funded VRF subscription
 
-## 🧪 Testing
+## Testing
 
 ```bash
 # Run tests (when implemented)
@@ -420,7 +413,7 @@ npx hardhat coverage
 REPORT_GAS=true npx hardhat test
 ```
 
-## 📝 Frontend Integration
+## Frontend Integration
 
 ### 1. Import ABI
 ```javascript
@@ -458,7 +451,7 @@ const tx = await contract.placeBet(2, 3, {
 await tx.wait();
 ```
 
-## 🔄 Upgrade Path to Mainnet
+## Mainnet Deployment
 
 1. **Deploy to Mainnet**
    - Update `.env` with mainnet RPC and VRF config
@@ -478,13 +471,13 @@ await tx.wait();
    - Alert when LINK balance is low
    - Track accumulated fees
 
-## 📚 Additional Resources
+## Resources
 
 - [Chainlink VRF Documentation](https://docs.chain.link/vrf/v2/introduction)
 - [OpenZeppelin Contracts](https://docs.openzeppelin.com/contracts)
 - [Hardhat Documentation](https://hardhat.org/docs)
 
-## 🐛 Troubleshooting
+## Troubleshooting
 
 ### "VRF subscription is not set and funded"
 - Create VRF subscription at vrf.chain.link
@@ -503,25 +496,14 @@ await tx.wait();
 - Room already has maximum players
 - Find another room or create new one
 
-## 📄 License
+## License
 
 MIT License - See LICENSE file for details
 
-## 🤝 Contributing
+## Contributing
 
-This is a production contract. Any changes should be:
-1. Thoroughly tested
-2. Audited for security
-3. Documented
+Any changes should be thoroughly tested, reviewed for security, and documented.
 
-## 📞 Support
+## License
 
-For issues or questions, please open a GitHub issue.
-
----
-
-**⚠️ IMPORTANT**: This contract handles real funds. Always:
-- Test thoroughly on testnet
-- Consider a professional audit before mainnet deployment
-- Start with small bet amounts
-- Monitor VRF subscription balance
+MIT
