@@ -1,0 +1,14 @@
+{
+  "contract": "Letspin",
+  "address": "0x228bc9248243F120Da97083f08DB8b7A62bf16c4",
+  "deployer": "0xba0Aa074586886Aea78396c37eEC16136ccB9bf9",
+  "blockNumber": 12370731,
+  "transactionHash": "0xd75e1f44e42d3394c46ac68225d3989607af7ab003ca1d052ded1fefda08d98e",
+  "vrf": {
+    "coordinator": "0x9DdfaCa8183c41ad55329BdeeD9F6A8d53168B1B",
+    "keyHash": "0x787d74caea10b2b357790d5b5247c2f63d1d91572a9846f780606e4d953677ae",
+    "subscriptionId": "93492659129385350335680168000037202617816353408584723886983388386012251412632",
+    "callbackGasLimit": 200000
+  },
+  "deployedAt": "2026-12-19T16:50:59.035Z"
+}

@@ -2,7 +2,7 @@
 
 The Solidity contract behind [Let'spin](https://letspin.joshfransix.work), a multiplayer wheel game on Sepolia. Players join a fixed-stake room with one of ten characters; when the last seat fills, the contract asks Chainlink VRF for a random number, picks the winning seat and pays out 90% of the pot.
 
-The frontend lives in [letspin-web](https://github.com/JoshFransix/letspin-web) and the indexer and house players in [letspin-api](https://github.com/JoshFransix/letspin-api).
+Deployed on Sepolia at [`0x228bc9248243F120Da97083f08DB8b7A62bf16c4`](https://sepolia.etherscan.io/address/0x228bc9248243F120Da97083f08DB8b7A62bf16c4). The frontend lives in [letspin-web](https://github.com/JoshFransix/letspin-web) and the indexer and house players in [letspin-api](https://github.com/JoshFransix/letspin-api).
 
 ## Rooms
 
