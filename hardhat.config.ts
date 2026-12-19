@@ -1,7 +1,7 @@
 import { vars, type HardhatUserConfig } from 'hardhat/config'
 import '@nomicfoundation/hardhat-toolbox'
 
-// Secrets live in Hardhat's keystore (`npx hardhat vars set NAME`), never in the repo.
+// Secrets are Hardhat config variables (`npx hardhat vars set NAME`), stored in the user profile rather than the repo.
 const accounts = vars.has('DEPLOYER_PRIVATE_KEY') ? [vars.get('DEPLOYER_PRIVATE_KEY')] : []
 
 const config: HardhatUserConfig = {

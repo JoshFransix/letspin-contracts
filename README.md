@@ -1,509 +1,85 @@
-# SpinTheWheel Smart Contract
+# letspin-contracts
 
-Solidity smart contract for a multiplayer gambling game with Chainlink VRF v2 for randomness.
+The Solidity contract behind [Let'spin](https://letspin.joshfransix.work), a multiplayer wheel game on Sepolia. Players join a fixed-stake room with one of ten characters; when the last seat fills, the contract asks Chainlink VRF for a random number, picks the winning seat and pays out 90% of the pot.
 
-## Overview
+The frontend lives in [letspin-web](https://github.com/JoshFransix/letspin-web) and the indexer and house players in [letspin-api](https://github.com/JoshFransix/letspin-api).
 
-SpinTheWheel is a multiplayer, room-based gambling game where:
-- Players join rooms of fixed sizes (2, 3, 5, or 10 players)
-- Each player places a bet and selects a character (0-9)
-- When the room fills, the game auto-starts
-- Chainlink VRF v2 provides provably fair randomness
-- Winner receives 90% of the pot, 10% goes to house fees
+## Rooms
 
-## Architecture
+| Seats | Stake | Winner takes |
+|---|---|---|
+| 2 | 0.01 ETH | 0.018 ETH |
+| 3 | 0.01 ETH | 0.027 ETH |
+| 5 | 0.005 ETH | 0.0225 ETH |
+| 10 | 0.002 ETH | 0.018 ETH |
 
-### Contract Structure
+The owner can add sizes from 2 to 20 seats, change a stake or switch a size off with `setRoomConfig`. Changing a stake starts a fresh room for that size; anyone already sitting in the old one can still leave it.
 
-```
-SpinTheWheel (Main Contract)
-├── VRFConsumerBaseV2 (Chainlink VRF)
-├── Ownable (Access Control)
-├── ReentrancyGuard (Security)
-└── Pausable (Emergency Stop)
-```
-
-### Room Lifecycle
+## Lifecycle
 
 ```
-TO_FULLFILL (0) → RUNNING (1) → DONE (2)
-   ↓                 ↓            ↓
-Accepting        VRF Request   Winner
-Players          Pending       Selected
+Open ──join (last seat)──▶ Drawing ──VRF callback──▶ Settled
+ │                           │
+ └─ leave: stake back        └─ refund after 24h ──▶ Refunded
 ```
 
-## Features
+- **Open.** `join(size, character)` with the exact stake. `leave(roomId)` returns it at any time before the room fills. The last player moves into the vacated seat, so seats stay contiguous.
+- **Drawing.** The joining transaction that fills the room requests one random word. If Chainlink is slow, the owner can `retryDraw` after an hour; only the newest request can settle the room.
+- **Settled.** The winning seat is `randomWord % size`. The callback sends the payout with a 30k gas stipend. If the winner's wallet refuses it or tries to burn the gas, the payout is recorded in `credits` instead and the draw still completes.
+- **Refunded.** If no answer has arrived 24 hours after the room filled, anyone can call `refund(roomId)` and every stake goes back the same way. Retries do not move that deadline, so they cannot be used to hold stakes.
 
-### Core Functionality
-- Room-based multiplayer gameplay
-- Multiple room sizes (2, 3, 5, 10 players)
-- Configurable bet amounts per room size
-- Character selection (0-9)
-- Player nicknames (global per address)
-- Automatic game start when room fills
-- Chainlink VRF v2 for randomness
-- 10% house fee
-- Owner fee withdrawal
+`claim()` pays out anything in `credits`. Pausing stops new joins but never `leave`, `refund` or `claim`.
 
-### Security
-- Reentrancy protection on all fund transfers
-- Checks-effects-interactions pattern
-- Input validation on all user inputs
-- Pausable in emergencies
-- Duplicate join prevention
-- VRF failure handling
+## Why there is a v2
 
-## Installation
+The first deployment ([`0x80b7…6469`](https://sepolia.etherscan.io/address/0x80b75957a030Ff3DCA54Cb2E974508dcBF166469)) had no way out once a room filled. Three rooms requested randomness while the VRF subscription was below Chainlink's minimum balance, the requests expired, and those stakes are locked in that contract permanently. It also paid winners with a `require`d transfer inside the callback, so one wallet that rejected ETH would have frozen its room the same way.
+
+v2 adds leaving, retries, refunds and deferred payouts, and cuts the callback gas limit from 500k to 200k, which brings the subscription's minimum balance down from about 60 LINK to about 25.
+
+## Chainlink VRF
+
+| | Sepolia |
+|---|---|
+| Coordinator | `0x9DdfaCa8183c41ad55329BdeeD9F6A8d53168B1B` |
+| Key hash | `0x787d74caea10b2b357790d5b5247c2f63d1d91572a9846f780606e4d953677ae` |
+| Payment | LINK |
+| Callback gas limit | 200,000 |
+| Confirmations | 3 |
+
+The worst-case settlement (ten seats, a winner that burns its whole stipend and gets credited) uses about 105k gas, and the test suite fails if that ever crosses three quarters of the limit. Every VRF setting can be changed later with `setVrfConfig`.
+
+## Development
 
 ```bash
-cd wheel-spin-contracts
-
-# Install dependencies
 npm install
-
-# Copy environment template
-cp .env.example .env
-
-# Edit .env with your values
-# - PRIVATE_KEY: Your wallet private key
-# - SEPOLIA_RPC_URL: Your Sepolia RPC endpoint
-# - VRF_SUBSCRIPTION_ID: Your Chainlink VRF subscription ID
-# - ETHERSCAN_API_KEY: For contract verification
-```
-
-## Deployment
-
-### 1. Create Chainlink VRF v2 Subscription
-
-1. Go to [Chainlink VRF](https://vrf.chain.link/)
-2. Connect your wallet (Sepolia network)
-3. Create a new subscription
-4. Fund it with LINK tokens (5-10 LINK recommended)
-5. Copy the Subscription ID to `.env`
-
-### 2. Deploy Contract
-
-```bash
-# Compile contracts
-npx hardhat compile
-
-# Deploy to Sepolia
-npx hardhat run scripts/deploy.js --network sepolia
-
-# Deploy to local network (for testing)
-npx hardhat node
-npx hardhat run scripts/deploy.js --network localhost
-```
-
-### 3. Add Contract as VRF Consumer
-
-After deployment:
-1. Go to your VRF subscription page
-2. Click "Add Consumer"
-3. Enter the deployed contract address
-4. Confirm transaction
-
-### 4. Verify Contract (Optional but Recommended)
-
-```bash
-npx hardhat verify --network sepolia <CONTRACT_ADDRESS> "<VRF_COORDINATOR>" "<SUBSCRIPTION_ID>" "<KEY_HASH>"
-```
-
-## Contract API
-
-### Public Functions
-
-#### `placeBet(uint8 roomSize, uint8 character) payable`
-Place a bet and join a room.
-
-**Parameters:**
-- `roomSize`: Desired room size (2, 3, 5, or 10)
-- `character`: Character ID (0-9)
-- `msg.value`: Must match the bet amount for the room size
-
-**Events Emitted:**
-- `PlayerJoined` - When player successfully joins
-- `GameStarted` - When room fills and game starts
-- `RandomnessRequested` - When VRF is called
-
-**Example:**
-```javascript
-// Join a 2-player room with character 3
-await contract.placeBet(2, 3, { value: ethers.parseEther("0.01") });
-```
-
----
-
-#### `getRoomInfo(uint256 roomId)`
-Get comprehensive room information.
-
-**Returns:**
-- `roomSize`: Number of players in room
-- `betAmount`: Bet amount per player
-- `status`: Room status (0=TO_FULLFILL, 1=RUNNING, 2=DONE)
-- `currentPlayers`: Number of players who joined
-- `totalPot`: Total ETH in the pot
-- `winner`: Winner address (if completed)
-- `players`: Array of player addresses
-
-**Example:**
-```javascript
-const info = await contract.getRoomInfo(1);
-console.log(`Room 1 has ${info.currentPlayers}/${info.roomSize} players`);
-```
-
----
-
-#### `getCaracterInRoom(uint256 roomId)`
-Get all players and their characters in a room.
-
-**Returns:**
-- Array of `Player` structs containing:
-  - `wallet`: Player address
-  - `character`: Character ID
-  - `nickname`: Player nickname
-  - `joinedAt`: Timestamp when joined
-
-**Example:**
-```javascript
-const players = await contract.getCaracterInRoom(1);
-players.forEach(p => {
-  console.log(`${p.nickname} (char ${p.character}): ${p.wallet}`);
-});
-```
-
----
-
-#### `setMyNickName(string calldata nickname)`
-Set your nickname (persists across all games).
-
-**Parameters:**
-- `nickname`: Your desired nickname (cannot be empty)
-
-**Events Emitted:**
-- `NicknameSet`
-
-**Example:**
-```javascript
-await contract.setMyNickName("CryptoGamer");
-```
-
----
-
-#### `getMyNickName()`
-Get your current nickname.
-
-**Returns:**
-- `string`: Your nickname
-
-**Example:**
-```javascript
-const nickname = await contract.getMyNickName();
-```
-
----
-
-#### `getRoomSizeOptions()`
-Get available room sizes.
-
-**Returns:**
-- `uint8[]`: Array of available room sizes
-
-**Example:**
-```javascript
-const sizes = await contract.getRoomSizeOptions();
-// [2, 3, 5, 10]
-```
-
----
-
-#### `getBetOptions()`
-Get bet amounts for each room size.
-
-**Returns:**
-- `sizes`: Array of room sizes
-- `amounts`: Array of corresponding bet amounts in wei
-
-**Example:**
-```javascript
-const [sizes, amounts] = await contract.getBetOptions();
-for (let i = 0; i < sizes.length; i++) {
-  console.log(`${sizes[i]}-player: ${ethers.formatEther(amounts[i])} ETH`);
-}
-```
-
----
-
-#### `getPlayerNickname(address player)`
-Get any player's nickname.
-
-**Parameters:**
-- `player`: Player address
-
-**Returns:**
-- `string`: Player's nickname (empty if not set)
-
----
-
-#### `hasPlayerJoinedRoom(uint256 roomId, address player)`
-Check if a player has joined a specific room.
-
-**Parameters:**
-- `roomId`: The room ID
-- `player`: Player address
-
-**Returns:**
-- `bool`: True if player has joined
-
----
-
-### Owner Functions
-
-#### `withdrawFees()`
-Withdraw accumulated house fees (owner only).
-
-**Events Emitted:**
-- `FeeCollected`
-
----
-
-#### `addRoomConfig(uint8 roomSize, uint256 betAmount)`
-Add new room configuration (owner only).
-
-**Parameters:**
-- `roomSize`: New room size
-- `betAmount`: Bet amount in wei
-
----
-
-#### `pause()` / `unpause()`
-Emergency pause/unpause contract (owner only).
-
----
-
-## Events
-
-### `RoomCreated`
-```solidity
-event RoomCreated(
-    uint256 indexed roomId,
-    uint8 roomSize,
-    uint256 betAmount,
-    uint256 timestamp
-);
-```
-**When:** A new room is created
-
----
-
-### `PlayerJoined`
-```solidity
-event PlayerJoined(
-    uint256 indexed roomId,
-    address indexed player,
-    uint8 character,
-    string nickname,
-    uint8 currentPlayers,
-    uint256 timestamp
-);
-```
-**When:** A player joins a room
-
----
-
-### `GameStarted`
-```solidity
-event GameStarted(
-    uint256 indexed roomId,
-    uint8 totalPlayers,
-    uint256 totalPot,
-    uint256 timestamp
-);
-```
-**When:** Room fills and game starts
-
----
-
-### `RandomnessRequested`
-```solidity
-event RandomnessRequested(
-    uint256 indexed roomId,
-    uint256 indexed requestId,
-    uint256 timestamp
-);
-```
-**When:** VRF randomness is requested
-
----
-
-### `GameCompleted`
-```solidity
-event GameCompleted(
-    uint256 indexed roomId,
-    address indexed winner,
-    uint256 payout,
-    uint256 feeAmount,
-    uint256 timestamp
-);
-```
-**When:** Winner is selected and paid
-
----
-
-### `FeeCollected`
-```solidity
-event FeeCollected(
-    uint256 amount,
-    address indexed collector,
-    uint256 timestamp
-);
-```
-**When:** Owner withdraws fees
-
----
-
-### `NicknameSet`
-```solidity
-event NicknameSet(
-    address indexed player,
-    string nickname,
-    uint256 timestamp
-);
-```
-**When:** Player sets/updates nickname
-
----
-
-## Room Configurations
-
-| Room Size | Bet Amount | Total Pot (90% to winner) |
-|-----------|------------|---------------------------|
-| 2 players | 0.01 ETH   | 0.02 ETH (0.018 ETH)     |
-| 3 players | 0.01 ETH   | 0.03 ETH (0.027 ETH)     |
-| 5 players | 0.005 ETH  | 0.025 ETH (0.0225 ETH)   |
-| 10 players| 0.002 ETH  | 0.02 ETH (0.018 ETH)     |
-
-**Note:** Owner can add more configurations via `addRoomConfig()`.
-
-## Security Considerations
-
-### Implemented Protections
-1. **Reentrancy Guard**: All fund transfers use `nonReentrant` modifier
-2. **Checks-Effects-Interactions**: State updates before external calls
-3. **Input Validation**: All user inputs validated
-4. **Pausable**: Emergency stop mechanism
-5. **Access Control**: Owner-only admin functions
-6. **VRF Security**: Uses Chainlink VRF v2 for tamper-proof randomness
-
-### Known Limitations
-1. **VRF Delay**: 1-3 blocks delay for randomness (design tradeoff for security)
-2. **Gas Costs**: Higher gas costs due to VRF callback
-3. **LINK Dependency**: Requires funded VRF subscription
-
-## Testing
-
-```bash
-# Run tests (when implemented)
-npx hardhat test
-
-# Run with coverage
+npm test
 npx hardhat coverage
-
-# Run gas reporter
-REPORT_GAS=true npx hardhat test
 ```
 
-## Frontend Integration
+31 tests cover joining, leaving, settling, deferred payouts, retries, refunds, pausing, fees and access control against a coordinator mock that, like the real one, forwards exactly the callback gas limit and swallows reverts. Coverage is 100% of lines and functions.
 
-### 1. Import ABI
-```javascript
-import SpinTheWheelABI from './constants/SpinTheWheelABI.json';
+## Deploying
+
+Secrets are Hardhat configuration variables, kept in your user profile rather than in a `.env` file inside the repo. Each command prompts for the value. `SEPOLIA_RPC_URL` is optional and falls back to a public node:
+
+```bash
+npx hardhat vars set DEPLOYER_PRIVATE_KEY
+npx hardhat vars set SEPOLIA_RPC_URL
+npm run deploy:sepolia
 ```
 
-### 2. Connect to Contract
-```javascript
-const contract = new ethers.Contract(
-  CONTRACT_ADDRESS,
-  SpinTheWheelABI,
-  signer
-);
-```
+The deployer becomes the owner. The script writes the address and block to `deployments/sepolia.json`. Before anyone fills a room, add the new address as a consumer on the VRF subscription at [vrf.chain.link](https://vrf.chain.link).
 
-### 3. Listen to Events
-```javascript
-// Listen for player joins
-contract.on("PlayerJoined", (roomId, player, character, nickname, currentPlayers) => {
-  console.log(`${nickname} joined room ${roomId}`);
-  updateUI(roomId);
-});
+`npm run export:abi` writes the ABI to `abi/Letspin.json`.
 
-// Listen for game completion
-contract.on("GameCompleted", (roomId, winner, payout) => {
-  showWinner(winner, payout);
-});
-```
+## Owner functions
 
-### 4. Place a Bet
-```javascript
-const tx = await contract.placeBet(2, 3, {
-  value: ethers.parseEther("0.01")
-});
-await tx.wait();
-```
+| Function | Purpose |
+|---|---|
+| `setRoomConfig(size, stake, active)` | Add, reprice or disable a room size |
+| `setVrfConfig(subId, keyHash, gasLimit, confirmations)` | Move to another subscription or lane |
+| `retryDraw(roomId)` | Re-request randomness for a draw older than an hour |
+| `withdrawFees(to)` | Send the accumulated 10% fees |
+| `pause()` / `unpause()` | Stop and resume new joins |
 
-## Mainnet Deployment
-
-1. **Deploy to Mainnet**
-   - Update `.env` with mainnet RPC and VRF config
-   - Use mainnet VRF coordinator: `0x271682DEB8C4E0901D1a1550aD2e64D568E69909`
-   - Use mainnet key hash (500 gwei): `0x8af398995b04c28e9951adb9721ef74c74f93e6a478f39e7e0777be13527e7ef`
-
-2. **Fund with More LINK**
-   - Mainnet VRF costs ~0.25 LINK per request
-   - Fund subscription with 100+ LINK for production
-
-3. **Adjust Bet Amounts**
-   - Current amounts are for testing
-   - Consider higher minimums for mainnet
-
-4. **Add Monitoring**
-   - Monitor VRF subscription balance
-   - Alert when LINK balance is low
-   - Track accumulated fees
-
-## Resources
-
-- [Chainlink VRF Documentation](https://docs.chain.link/vrf/v2/introduction)
-- [OpenZeppelin Contracts](https://docs.openzeppelin.com/contracts)
-- [Hardhat Documentation](https://hardhat.org/docs)
-
-## Troubleshooting
-
-### "VRF subscription is not set and funded"
-- Create VRF subscription at vrf.chain.link
-- Fund with LINK tokens
-- Add contract as consumer
-
-### "Transaction reverted: InsufficientBet"
-- Check bet amount matches room size configuration
-- Use `getBetOptions()` to get correct amounts
-
-### "Transaction reverted: AlreadyJoined"
-- Each player can only join a room once
-- Wait for game to complete or join different room
-
-### "Transaction reverted: RoomFull"
-- Room already has maximum players
-- Find another room or create new one
-
-## License
-
-MIT License - See LICENSE file for details
-
-## Contributing
-
-Any changes should be thoroughly tested, reviewed for security, and documented.
-
-## License
-
-MIT
+Ownership transfer is two-step (`transferOwnership`, then `acceptOwnership`), inherited from Chainlink's `ConfirmedOwner`.
